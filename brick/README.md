@@ -1,5 +1,16 @@
 ## TrimUI Brick Pro — standalone unit
 
+### Install the portable bundle
+
+Download `Prolink.Lights-0.1.0-Brick-Pro.zip` from the
+[GitHub Releases page](https://github.com/TheDJLabToronto/prolink-lights/releases),
+unzip it, and copy the whole `prolink-lights` folder to `/mnt/SDCARD/App/`.
+If you are updating, keep your existing `data/` folder. The bundle contains
+the Node and Python/pygame runtimes, so the target Brick does not need them
+installed separately. That is the **clean install** path for another
+aarch64 spruceOS Brick Pro. The same steps are in
+[INSTALL.txt](INSTALL.txt).
+
 The Brick Pro can run the **entire application by itself**: the same Node show
 engine, PRO DJ LINK client, Nanoleaf/Govee output and a native 1024x768
 controller-first UI. It does not need the Mac or Pi running.
@@ -14,8 +25,9 @@ controller-first UI. It does not need the Mac or Pi running.
   `127.0.0.1:4780` and is stopped when the app exits.
 - **Portable copy:** `/mnt/SDCARD/App/prolink-lights` contains the complete
   bundle (engine, `node_modules`, Node runtime, Python/pygame runtime, config,
-  tokens and UI). Copy that whole folder to `/mnt/SDCARD/App/` on another
-  Brick Pro and launch it from Apps. It will use the same show configuration.
+  tokens and UI). Copying that folder reproduces the same show configuration;
+  for public sharing use the sanitized release ZIP, which excludes `data/`,
+  `logs/` and personal tokens, instead of copying your own data.
 - **Stop the old service:** only one virtual CDJ should run at a time. The Pi
   `prolink-lights` service is stopped and disabled while the Brick is the
   lighting engine; don't re-enable it on the same network unless you stop the
@@ -35,7 +47,8 @@ This folder is the Brick **source**: `app/`, `assets/`, `launch.sh`,
 `leds.js`, `config.json` and `controls.json`. A working device bundle also
 carries the Linux arm64 Node runtime, the Brick's Python/pygame runtime,
 `node_modules` and the engine's generated config. Those platform runtimes are
-not checked into Git.
+not checked into Git; use the release ZIP for a clean install, or this section
+to update an existing bundle from source.
 
 To update an existing Brick bundle, copy this folder's `app/`, `assets/`,
 `launch.sh` and `leds.js`, plus the repository root's `server.js`, `src/`,

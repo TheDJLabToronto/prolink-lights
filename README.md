@@ -38,9 +38,11 @@ npm ci
   `PI_HOST=pi PI_USER=YOUR_PI_USER PI_START=0 bash scripts/install-pi.sh`.
   See [Run on a Raspberry Pi](#run-on-a-raspberry-pi) for the service and
   config details.
-- **TrimUI Brick Pro:** the standalone app lives in
-  [brick/README.md](brick/README.md). It runs the same engine on the device and
-  does not need a Mac or Pi on the network.
+- **TrimUI Brick Pro:** download `Prolink.Lights-0.1.0-Brick-Pro.zip` from the
+  [releases page](https://github.com/TheDJLabToronto/prolink-lights/releases),
+  unzip it, and copy the `prolink-lights` folder to `/mnt/SDCARD/App/` on the
+  Brick. It is a complete portable bundle and does not need a Mac or Pi on the
+  network. See [brick/README.md](brick/README.md).
 
 ![Prolink Lights simulator dashboard](docs/screenshots/dashboard-upgraded-sim.png)
 

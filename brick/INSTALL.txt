@@ -1,0 +1,37 @@
+Prolink Lights — TrimUI Brick Pro portable install
+==================================================
+
+This bundle is complete for an aarch64 TrimUI Brick Pro running spruceOS.
+It contains the show engine, Node runtime, Python/pygame UI runtime, installed
+dependencies, assets and the Apps launcher manifest. No Mac or Raspberry Pi
+helper is required while the Brick is running.
+
+INSTALL
+-------
+1. Close Prolink Lights if it is already open on the Brick.
+2. Unzip this archive.
+3. Copy the whole `prolink-lights` folder to `/mnt/SDCARD/App/` so that
+   `config.json`, `launch.sh`, `app/`, `node/`, `py/` and `server.js` are
+   directly inside `/mnt/SDCARD/App/prolink-lights/`.
+   If you are updating an existing install, keep your existing `data/` folder.
+4. On the Brick open **Apps → Prolink Lights**.
+
+FIRST RUN
+---------
+No tokens, Wi-Fi details or light configuration are included in this release.
+The app creates its own `data/config.json` as it discovers devices and saves
+settings. On the Brick the app can use the Wi-Fi interface automatically.
+
+- Nanoleaf: hold a controller's power button for 5–7 seconds to enter pairing
+  mode; the idle Brick discovers and pairs it automatically.
+- Govee: enable **LAN Control** on each fixture in the Govee Home app; the
+  Brick discovers fixtures on the same LAN automatically.
+- PRO DJ LINK: connect the CDJs and the Brick to the same network. The Brick
+  joins as virtual CDJ 5.
+- If a Raspberry Pi `prolink-lights` service is also running on this network,
+  stop/disable it so only one virtual CDJ is active.
+
+Logs are written to `logs/`. Your existing `data/` folder is never included in
+the release ZIP and should be kept across updates.
+
+Source and updates: https://github.com/TheDJLabToronto/prolink-lights
