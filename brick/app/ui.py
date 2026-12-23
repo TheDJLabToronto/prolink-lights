@@ -1768,10 +1768,19 @@ class UI:
                    x + 14, y + 42, 'medium', 12, MUTED)
         ry = y + 78
         for d in devices[:5]:
+            zones = int(d.get('segments') or 0)
+            label = str(d.get('effect') or '').upper()
+            if zones and d.get('zoneMode') == 'auto':
+                label = 'AUTO %dZ' % zones
+            elif zones:
+                label = ('%s %dZ' % (label, zones)).strip()
             self._dot(x + 18, ry + 10, GREEN if d.get('on') else AMBER, 4)
             self._text(str(d.get('name') or d.get('ip') or ''), x + 30, ry, 'medium', 13, TEXT, maxw=160)
-            self._text(str(d.get('effect') or '').upper(), x + w - 14, ry, 'medium', 10, CYAN, align='right')
-            self._text(str(d.get('ip') or ''), x + 30, ry + 20, 'regular', 11, DIM)
+            self._text(label, x + w - 14, ry, 'medium', 10, CYAN, align='right')
+            meta = str(d.get('ip') or '')
+            if zones:
+                meta += '  ·  %d zones' % zones
+            self._text(meta, x + 30, ry + 20, 'regular', 11, DIM, maxw=w - 44)
             if d.get('lastError'):
                 self._text(str(d['lastError'])[:36], x + 30, ry + 36, 'regular', 10, DANGER, maxw=w - 44)
             ry += 51

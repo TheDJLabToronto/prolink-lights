@@ -182,12 +182,17 @@ and Govee; blackout still overrides it.
   the playing deck stops, another playing deck (or the next deck to start)
   takes over automatically.
 - **Govee companion lights** — LAN control (UDP 4003) drives configured or
-  discovered Govee fixtures alongside the Nanoleaf. Each fixture gets a
-  continuous animation (pulse, chase, wave, sweep, spark, drift, shimmer,
-  ambient) derived from the same palette, energy and spectrum;
-  backspin and loop strobes override the wash for performance moments. The
-  dashboard can optionally use an existing Govee cloud API key to locate LAN
-  IPs for lights behind a second router; the live show itself stays local.
+  discovered Govee fixtures alongside the Nanoleaf. Single-zone fixtures get
+  continuous pulse/chase/wave/sweep/spark/drift/shimmer/ambient animations
+  from the same palette, energy and spectrum. **H610A Glide Lively fixtures
+  use all 12 addressable LAN zones**: their patterns follow the current show
+  look family, both playing decks, waveform amplitude, low/mid/high bands and
+  onsets, plus beat, phrase progress/fill and drops. `zoneMode` defaults to
+  `auto`; `fixed` uses the fixture's own effect role and `off` uses the
+  documented single-colour API. Backspin, loop and L2 strobes override the
+  wash for performance moments. The dashboard can optionally use an existing
+  Govee cloud API key to locate LAN IPs for lights behind a second router; the
+  live show itself stays local.
 - **Dashboard** — live waveform with phrase regions + cue markers, deck cards,
   cue pads, shape-accurate Nanoleaf panel preview with one cluster per
   controller, selected look name, theme/energy/brightness controls, controller
@@ -449,6 +454,7 @@ src/anlz.js                ANLZ parser: PQTZ/PQT2 beat grid, PCO2/PCOB cues,
 src/library.js             OneLibrary database + local USB analysis loader
 src/prolink.js             virtual CDJ, status/position intake, metadata + raw EXT
 src/govee.js               Govee LAN output, discovery and continuous effect shapes
+src/goveeZones.js          H610A zone patterns and undocumented ptReal segment codec
 src/showEngine.js          decks, cue/spin/drop detection, themes, light frames
 src/layout.js              normalised Nanoleaf / demo panel geometry
 src/nanoleaf.js            discovery, pairing, HTTP API, extControl UDP frames
@@ -500,7 +506,7 @@ tests/                     parser, show engine, spin/cue/drop, frame encoding
   present; a cloud-assisted scan found `sticks` as the only LAN-addressable
   fixture among ten Govee cloud lights. The other nine need LAN Control enabled
   (or must be routed to the Mac) before they can join at show speed.
-- `npm test` (61 tests, with two hardware-fixture skips) covers the ANLZ/PWV7 parser, 50 Hz spectrumHd, waveform-detail transport, dual-deck blending, L2 strobes, onsets, vertical looks, manual VJ flow, backspin/loop strobes, NL22 v1 + v2 frame encoding, phrase
+- `npm test` (67 tests, with two hardware-fixture skips) covers the ANLZ/PWV7 parser, 50 Hz spectrumHd, waveform-detail transport, dual-deck blending, L2 strobes, onsets, vertical looks, manual VJ flow, backspin/loop strobes, Govee H610A zone patterns and segment-frame encoding, NL22 v1 + v2 frame encoding, phrase
   and mid-section pattern rotation, fill/build-up escalation, multiple section
   palettes, cue/drop/loop/spin state, beat fallback, multi-controller layout and
   frame splitting, and the protocol-correct 8-byte extControl frame.
@@ -522,6 +528,32 @@ Govee fixtures are throttled to about 10 updates per second in the app (their
 LAN interface is much slower than Nanoleaf extControl). The app shortens the
 loop strobes on the wall, but Govee cannot show a true 1/8-beat flash with that
 update ceiling; that limit is at the fixtures, not the show engine.
+
+### Govee H610A multizone
+
+The H610A Glide Lively units have 12 addressable segments. Their undocumented
+LAN command family (`ptReal`, a 20-byte `33 05 15 01` frame plus a 7-byte
+segment bitmask and XOR checksum) is the same family used by the H6088/H61E0
+strips. The frame layout and the H610A's 12-zone capability were verified by
+[govee-local-api](https://github.com/Galorhallen/govee-local-api), and
+[govee-lan-bridge](https://github.com/JinjAdmin/govee-lan-bridge) documents
+the family's batching and pacing. Prolink Lights implements that LAN codec
+directly in `src/goveeZones.js`; it does not need a cloud call, MQTT broker or
+Docker sidecar. Govee2MQTT's segment path uses Govee's cloud API, which is not
+fast enough for a live show, so it is not used here.
+
+A configured H610A is inferred as 12 zones and `zoneMode: "auto"`. Add
+`"segments": 12, "zoneMode": "fixed"` or `"zoneMode": "off"` to a device entry
+in `govee.devices` to change that. `auto` renders the same 18 show look
+families as the Nanoleaf wall (ripple, helix, prism, bloom, groove, storm,
+scan, rise, rain, wave, shutter, spiral, orbit, tunnel, bars, starburst,
+diagonal, zigzag), with both decks blended when two are playing. `fixed` uses
+the old effect-role names through zone equivalents (`pulse`→ripple,
+`chase`→orbit, `spark`→storm, and so on); `off` keeps the documented
+whole-light behaviour. Segment frames are sent at 150 ms (about 6.7 Hz) and
+always contain the latest show frame; the documented whole-light commands
+remain at the normal ~10 Hz.
+
 
 Each configured light has its own effect role. The names are used as hints:
 `tower` → pulse, `sticks` → chase, `right` → wave, `back` → sweep, `party` →

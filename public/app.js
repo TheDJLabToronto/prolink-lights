@@ -414,15 +414,21 @@ function renderGovee() {
   const goveeRoot = $('#govee-devices');
   if (goveeRoot) {
     const devices = govee?.devices || [];
-    const signature = devices.map((d) => `${d.ip}:${d.on ? 1 : 0}:${d.effect}:${d.name}`).join('|');
+    const signature = devices.map((d) => `${d.ip}:${d.on ? 1 : 0}:${d.effect}:${d.zoneMode}:${d.segments}:${d.name}`).join('|');
     if (signature !== goveeDeviceSig) {
       goveeDeviceSig = signature;
-      goveeRoot.innerHTML = devices.map((d) => `
+      goveeRoot.innerHTML = devices.map((d) => {
+        const zones = Number(d.segments) || 0;
+        const mode = zones
+          ? `${d.zoneMode === 'auto' ? 'AUTO' : (d.effect || '').toUpperCase()} · ${zones} zones`
+          : (d.effect || '');
+        return `
         <div class="govee-device">
-          <span class="gd-main"><b>${escapeHtml(d.name)}</b> · ${escapeHtml(d.ip)} · ${escapeHtml(d.effect || '')}</span>
+          <span class="gd-main"><b>${escapeHtml(d.name)}</b> · ${escapeHtml(d.ip)} · ${escapeHtml(mode)}</span>
           <span class="gd-state ${d.on ? 'on' : ''}">${d.on ? 'ON' : 'idle'}</span>
           <button class="gd-remove" data-remove-ip="${escapeHtml(d.ip)}" title="Remove Govee light">✕</button>
-        </div>`).join('');
+        </div>`;
+      }).join('');
     }
     if (goveeStatus) {
       if (!devices.length) {

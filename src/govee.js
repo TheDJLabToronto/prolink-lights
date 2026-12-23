@@ -20,6 +20,10 @@ const { EventEmitter } = require('events');
 const {
   clamp, lerp, mixRgb, hexToRgb, rgbToHsl, hslToRgb, shiftHue,
 } = require('./util');
+const {
+  ZONE_UPDATE_MS, segmentCountForDefinition, zoneModeForDefinition,
+  zoneColors, manualZoneColors, segmentFramesForColors, ptRealData, resolveZonePattern,
+} = require('./goveeZones');
 
 const SCAN_PORT = 4001;
 const REPLY_PORT = 4002;
@@ -204,6 +208,16 @@ function effectShape(effect, ctx) {
   };
 }
 
+function averageColors(colors) {
+  if (!Array.isArray(colors) || !colors.length) return [0, 0, 0];
+  const sum = [0, 0, 0];
+  for (const c of colors) {
+    if (!Array.isArray(c)) continue;
+    for (let i = 0; i < 3; i += 1) sum[i] += Number(c[i]) || 0;
+  }
+  return sum.map((v) => Math.round(clamp(v / colors.length, 0, 255)));
+}
+
 function loopPulse(label, t, index, loopBeats) {
   const hz = LOOP_PULSE_HZ[label] || (loopBeats ? clamp(2 / loopBeats, 0.6, 8) : 4);
   const phase = ((t * hz + index * 0.37) % 1 + 1) % 1;
@@ -220,11 +234,16 @@ class GoveeService extends EventEmitter {
     this.recv = null;
     this.tx = null;
     this.scanTimer = null;
+    this.zoneTimer = null;
     this.started = false;
     this.scanning = false;
     this.lastUpdate = 0;
     this.strobeStep = 0;
     this.strobeWasActive = false;
+    this.lastPhraseKey = null;
+    this.phraseFlashAt = 0;
+    this.dropFlashAt = 0;
+    this.dropWas = false;
     this.devices = new Map();
     this.discovery = { active: false, startedAt: 0, found: [], error: null };
     this.output = { live: false, mode: null, master: 0, effect: null, at: 0 };
@@ -252,13 +271,23 @@ class GoveeService extends EventEmitter {
     let device = this.devices.get(ip);
     if (!device) {
       const order = this.devices.size;
+      const sku = def.sku || def.model || '';
+      const segments = segmentCountForDefinition({ ...def, sku, model: def.model || sku });
       device = {
         ip,
         name: String(def.name || `Govee ${def.sku || def.model || 'light'} ${ip.split('.').pop()}`),
-        sku: def.sku || def.model || '',
-        model: def.model || def.sku || '',
+        sku,
+        model: def.model || sku,
         source: options.source || def.source || 'manual',
         effect: def.effect || effectForDevice(def.name, order),
+        segments,
+        zoneMode: zoneModeForDefinition(def, segments),
+        zonePattern: null,
+        zonePending: null,
+        zonePendingAt: 0,
+        lastZoneAt: 0,
+        lastWholeAt: 0,
+        lastZoneColors: null,
         seed: stablePhase(`${ip}:${def.name || ''}`),
         on: false,
         lastColor: [0, 0, 0],
@@ -273,6 +302,17 @@ class GoveeService extends EventEmitter {
       if (def.model) device.model = String(def.model);
       if (def.effect) device.effect = String(def.effect);
       if (options.source) device.source = options.source;
+      if (def.segments !== undefined) {
+        const segments = segmentCountForDefinition({ ...def, sku: def.sku || device.sku, model: def.model || device.model });
+        device.segments = segments;
+        device.zoneMode = zoneModeForDefinition(def, segments);
+      } else if (def.zoneMode !== undefined || def.zones !== undefined) {
+        device.zoneMode = zoneModeForDefinition(def, device.segments || 0);
+      } else if (device.segments === undefined || device.segments === null) {
+        const segments = segmentCountForDefinition({ ...def, sku: def.sku || device.sku, model: def.model || device.model });
+        device.segments = segments;
+        device.zoneMode = zoneModeForDefinition(def, segments);
+      }
     }
     return device;
   }
@@ -290,6 +330,8 @@ class GoveeService extends EventEmitter {
       out.push({
         ip: device.ip, name: device.name, sku: device.sku, model: device.model,
         source: device.source, effect: device.effect, on: device.on,
+        segments: device.segments || 0, zoneMode: device.zoneMode || 'off',
+        zonePattern: device.zonePattern || null,
         lastColor: device.lastColor.slice(), lastSentAt: device.lastSentAt,
         lastError: device.lastError, index,
       });
@@ -339,6 +381,8 @@ class GoveeService extends EventEmitter {
     if (this.discoveryEnabled) this._startDiscovery();
     this.scanTimer = setInterval(() => this.scan(1800).catch(() => {}), this.scanEveryMs);
     if (this.scanTimer.unref) this.scanTimer.unref();
+    this.zoneTimer = setInterval(() => this._flushZoneFrames(), ZONE_UPDATE_MS);
+    if (this.zoneTimer.unref) this.zoneTimer.unref();
     return this;
   }
 
@@ -346,7 +390,10 @@ class GoveeService extends EventEmitter {
     this.started = false;
     if (this.scanTimer) clearInterval(this.scanTimer);
     this.scanTimer = null;
+    if (this.zoneTimer) clearInterval(this.zoneTimer);
+    this.zoneTimer = null;
     for (const device of this.devices.values()) {
+      device.zonePending = null;
       if (device.on) {
         this._send(device.ip, { cmd: 'turn', data: { value: 0 } }, true);
         device.on = false;
@@ -503,6 +550,7 @@ class GoveeService extends EventEmitter {
     if (!this.apiKey) throw new Error('Govee cloud API key is not configured');
     if (this.mapping) throw new Error('A Govee cloud/LAN mapping is already running');
     this.mapping = true;
+    for (const device of this.devices.values()) device.zonePending = null;
     const restore = [];
     try {
       const cloudDevices = (await this._cloudDevices()).filter((d) => (d.supportCmds || []).includes('color'));
@@ -614,8 +662,47 @@ class GoveeService extends EventEmitter {
     return this._send(ip, { cmd: 'brightness', data: { value: clamp(Math.round(value), 1, 100) } });
   }
 
-  // Called every Nanoleaf frame tick.  It may skip sends to stay under the
-  // device's command-rate limit, but always consumes the latest frame.
+  // Zone frames are serialised separately from the ~10 Hz whole-light path.
+  // Govee's segment command family wants a little more time between ptReal
+  // datagrams; 150 ms is the pacing used by the LAN bridge's verified lights.
+  // We always send the most recent show frame, so a slow fixture never
+  // accumulates a backlog.
+  _flushZoneFrames() {
+    if (!this.started || !this.enabled || this.mapping || !this.tx) return;
+    const now = Date.now();
+    for (const device of this.devices.values()) {
+      if (!device.zonePending || device.zoneMode === 'off' || !(device.segments > 0) || !device.on) {
+        if (!device.on) device.zonePending = null;
+        continue;
+      }
+      if (now - (device.lastWholeAt || 0) < ZONE_UPDATE_MS - 12) continue;
+      const colors = device.zonePending;
+      device.zonePending = null;
+      const frames = segmentFramesForColors(colors, device.segments);
+      if (!frames.length) continue;
+      this._send(device.ip, { cmd: 'ptReal', data: ptRealData(frames) });
+      device.lastZoneAt = now;
+      device.lastZoneColors = colors;
+      device.lastSentAt = now;
+      device.lastColor = averageColors(colors);
+    }
+  }
+
+  _wakeDevice(device, rgb) {
+    // colorwc also wakes a Govee fixture; follow with a single brightness
+    // command so subsequent RGB scaling is relative to 100%.
+    this._turn(device.ip, true);
+    this._color(device.ip, rgb);
+    this._brightness(device.ip, 100);
+    device.on = true;
+    device.lastWholeAt = Date.now();
+    device.lastColor = rgb.slice();
+    device.lastSentAt = Date.now();
+  }
+
+  // Called every show frame tick.  Whole-light updates run at the documented
+  // LAN rate; zone-capable fixtures queue per-segment frames for a 150 ms
+  // sender so a 12-zone frame does not exceed the fixture's command rate.
   applyFrame(frame, now, settings = {}) {
     if (!this.enabled || !this.started || !this.devices.size || this.mapping) return;
     if (now - this.lastUpdate < MIN_UPDATE_MS) return;
@@ -644,28 +731,116 @@ class GoveeService extends EventEmitter {
     const t = now / 1000;
     const beatPhase = clamp(Number(active?.beatPhase ?? 0), 0, 1);
     const beatIndex = Number(active?.beat ?? 0);
+    const motion = clamp(Number(settings.motion ?? 1), 0.2, 3);
+
+    // Phrase changes and drops get a short travelling accent.  The full show
+    // already exposes section/progress/fill data; these edges make the Govee
+    // zones hit the same downbeat moments as the wall.
+    const phraseKey = active
+      ? `${active.deckId}:${active.trackId}:${active.phraseIndex}:${active.phrase}`
+      : null;
+    if (phraseKey && phraseKey !== this.lastPhraseKey) {
+      this.lastPhraseKey = phraseKey;
+      this.phraseFlashAt = now;
+    } else if (!phraseKey) {
+      this.lastPhraseKey = null;
+    }
+    const phrasePulse = this.phraseFlashAt ? clamp(1 - (now - this.phraseFlashAt) / 650, 0, 1) : 0;
+    if (active?.drop && !this.dropWas) this.dropFlashAt = now;
+    this.dropWas = !!active?.drop;
+    const dropPulse = this.dropFlashAt ? clamp(1 - (now - this.dropFlashAt) / 850, 0, 1) : 0;
+
     const context = {
       palette, energy, beatPhase, beatIndex, t,
       phraseProgress: clamp(Number(active?.phraseProgress ?? 0), 0, 1),
       section: active?.phrase || 'Track',
       spectrum, drop: !!active?.drop,
+      amplitude: clamp(Number(active?.amplitude ?? energy), 0, 1),
+      amplitudeOnset: clamp(Number(active?.amplitudeOnset ?? 0), 0, 1),
+      onset: active?.onset || { low: 0, mid: 0, high: 0 },
+      fillProgress: clamp(Number(active?.fillProgress ?? 0), 0, 1),
+      phrasePulse, dropPulse, motion,
+      look: active?.look || active?.baseLook || null,
     };
 
     let index = 0;
     for (const device of this.devices.values()) {
       const seed = device.seed ?? stablePhase(`${device.ip}:${device.name}`);
       const ctx = { ...context, index, seed };
+      const zoneCapable = device.segments > 0 && device.zoneMode !== 'off';
+      const zoneBranch = zoneCapable && !strobe && !whiteout && !spin && !loopValue;
+
       if (!live) {
+        device.zonePending = null;
         if (device.on) {
           this._turn(device.ip, false);
           device.on = false;
           device.lastColor = [0, 0, 0];
           device.lastSentAt = now;
+          device.lastWholeAt = Date.now();
           // No need to resend while dark.
         }
         index += 1;
         continue;
       }
+
+      if (zoneBranch) {
+        let pattern;
+        let colors;
+        if (manual) {
+          pattern = 'manual';
+          colors = manualZoneColors({
+            segments: device.segments,
+            palette: Array.isArray(manual.palette) && manual.palette.length ? manual.palette : palette,
+            phase: Number(manual.phase) || 0,
+            speed: clamp(Number(manual.speed) || 0, 0, 1),
+            energy,
+            x: clamp(Number(manual.x) || 0, -1, 1),
+            y: clamp(Number(manual.y) || 0, -1, 1),
+            index, seed,
+          });
+        } else {
+          const requested = device.zoneMode === 'auto'
+            ? (active?.look || active?.baseLook || device.effect)
+            : device.effect;
+          pattern = resolveZonePattern(requested);
+          const looks = device.zoneMode === 'auto'
+            && Array.isArray(active?.looks)
+            && active.looks.length > 1
+            ? active.looks.map((name) => resolveZonePattern(name))
+            : null;
+          if (looks) {
+            const layers = looks.map((name) => zoneColors(name, { ...ctx, segments: device.segments }));
+            colors = layers[0].map((c, i) => c.map((v, k) => Math.round(
+              layers.reduce((sum, layer) => sum + (layer[i]?.[k] || 0), 0) / layers.length,
+            )));
+          } else {
+            colors = zoneColors(pattern, { ...ctx, segments: device.segments });
+          }
+        }
+        const outputColors = colors.map((c) => c.map((v) => Math.round(clamp(v * outputMaster, 0, 255))));
+        if (!device.on) this._wakeDevice(device, averageColors(outputColors));
+        device.zonePending = outputColors;
+        device.zonePendingAt = now;
+        device.zonePattern = pattern;
+        device.lastColor = averageColors(outputColors);
+        device.lastSentAt = now;
+        device.lastZoneColors = device.lastZoneColors || null;
+        this.output = {
+          live: true,
+          mode: 'zones',
+          master: Math.round(outputMaster * 1000) / 1000,
+          effect: pattern,
+          color: device.lastColor.slice(),
+          at: now,
+        };
+        index += 1;
+        continue;
+      }
+
+      // Whole-light modes (white wash, strobe, spin, loop, or a fixture with
+      // zones disabled) cancel any queued zone pattern first.
+      device.zonePending = null;
 
       let shape;
       let color;
@@ -684,10 +859,7 @@ class GoveeService extends EventEmitter {
         level = 1;
         shape = 'white';
       } else if (manual) {
-        // Manual VJ mode: use the same rainbow transport as the wall.  Govee
-        // fixtures have no layout coordinates, so stagger them along their
-        // configured order to make the colour visibly travel fixture to
-        // fixture as the left stick moves.
+        // Manual VJ mode for fixtures without addressable zones.
         const manualPalette = Array.isArray(manual.palette) && manual.palette.length ? manual.palette : palette;
         const mPhase = Number(manual.phase) || 0;
         const mSpeed = clamp(Number(manual.speed) || 0, 0, 1);
@@ -726,14 +898,10 @@ class GoveeService extends EventEmitter {
           : color.map((v) => Math.round(clamp(v * outLevel, 0, 255)));
 
       if (!device.on) {
-        // colorwc also wakes a Govee fixture; follow with a single brightness
-        // command so subsequent RGB scaling is relative to 100%.
-        this._turn(device.ip, true);
-        this._color(device.ip, rgb);
-        this._brightness(device.ip, 100);
-        device.on = true;
+        this._wakeDevice(device, rgb);
       } else {
         this._color(device.ip, rgb);
+        device.lastWholeAt = Date.now();
       }
       device.lastColor = rgb;
       device.lastSentAt = now;
@@ -752,6 +920,7 @@ class GoveeService extends EventEmitter {
     }
   }
 }
+
 
 module.exports = {
   GoveeService, effectShape, paletteAt, effectForDevice, isPrivateIPv4, SPIN_COLORS,

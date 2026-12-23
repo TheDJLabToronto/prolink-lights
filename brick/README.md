@@ -102,6 +102,12 @@ persists any that answer. Enable **LAN Control** on each Govee light in the
 Govee Home app (device settings → LAN Control); it will be adopted without an
 IP entry or restart. The app scans again every 20 seconds.
 
+H610A Glide Lively fixtures automatically use their 12 addressable zones; the
+patterns follow the current show look, both playing decks, waveform
+amplitude, low/mid/high bands, phrase progress and drops. The SYSTEM page shows
+`AUTO 12Z` when zones are active. Fixed and off modes can be selected per
+device in the config (`zoneMode`).
+
 When the show is idle, the companion also discovers Nanoleaf controllers via
 SSDP. Hold a new controller's power button for 5–7 seconds to put it in pairing
 mode; the app will pair and add it automatically once it is discovered.

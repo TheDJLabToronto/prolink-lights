@@ -90,6 +90,8 @@ function saveGoveeConfig() {
         sku: device.sku,
         model: device.model,
         effect: device.effect,
+        segments: device.segments,
+        zoneMode: device.zoneMode,
         source: device.source,
       })),
     };
