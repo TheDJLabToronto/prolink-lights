@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070810">
+  <title>Prolink Lights</title>
+  <link rel="icon" type="image/png" href="/icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <div class="wordmark">PROLINK <em>LIGHTS</em></div>
+          <div class="tagline">rekordbox analysis → nanoleaf</div>
+        </div>
+      </div>
+      <div class="mode-switch" role="tablist" aria-label="Input mode">
+        <button id="mode-live" class="mode-btn" data-mode="live">LIVE <small>Pro DJ Link</small></button>
+        <button id="mode-sim" class="mode-btn" data-mode="sim">SIMULATOR <small>Preview a track</small></button>
+      </div>
+      <div class="top-status">
+        <span id="chip-prolink" class="chip">PRO DJ LINK <b>offline</b></span>
+        <span id="chip-nanoleaf" class="chip">NANOLEAF <b>offline</b></span>
+        <span id="clock" class="clock">--:--:--</span>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="left-col">
+        <section class="panel decks-panel">
+          <div class="panel-heading">
+            <h2>Decks</h2>
+            <span class="pill">AUTO</span>
+          </div>
+          <div id="deck-list" class="deck-list">
+            <div class="empty-state">Waiting for CDJs on the link…</div>
+          </div>
+          <p class="hint">The lights follow the playing / on-air deck automatically. Loading or cueing another deck will not steal the show.</p>
+        </section>
+
+        <section class="panel sim-panel" id="sim-panel">
+          <div class="panel-heading">
+            <h2>Simulator</h2>
+            <span class="pill" id="sim-state">idle</span>
+          </div>
+          <button id="sim-pick" class="wide-btn">Choose a track from USB…</button>
+          <div class="transport">
+            <button id="sim-play" class="transport-btn primary" title="Play / pause">▶</button>
+            <button id="sim-spin" class="transport-btn" title="Spin back">↶</button>
+            <button id="sim-loop" class="transport-btn" title="4-bar loop">LOOP</button>
+            <button id="sim-drop" class="transport-btn" title="Jump to the first chorus">DROP</button>
+          </div>
+          <div id="sim-track" class="sim-track">No simulator track loaded.</div>
+          <p class="hint">Use the simulator to rehearse the show without CDJs. Hot cue pads and the waveform become clickable.</p>
+        </section>
+
+        <section class="panel log-panel">
+          <details id="log-details">
+            <summary><span class="panel-heading-inline">Activity</span><span id="log-count" class="pill">0</span></summary>
+            <div id="log-lines" class="log-lines"></div>
+          </details>
+        </section>
+      </aside>
+
+      <section class="center-col">
+        <section class="panel now-card" id="now-card">
+          <div class="now-head">
+            <div class="now-badges">
+              <span id="np-state" class="state-badge">STANDBY</span>
+              <span id="np-mode" class="ghost-badge">LIVE</span>
+              <span id="np-phrase" class="phrase-badge">—</span>
+              <span id="np-look" class="ghost-badge" title="Analysis-driven look selected for this track">LOOK</span>
+            </div>
+            <div class="now-right">
+              <span id="np-spin" class="effect-badge spin">SPIN BACK</span>
+              <span id="np-loop" class="effect-badge">LOOP</span>
+              <span id="np-master" class="effect-badge">MASTER</span>
+            </div>
+          </div>
+          <div class="now-title-wrap">
+            <div class="eyebrow" id="np-eyebrow">NOW PLAYING</div>
+            <h1 id="np-title">Waiting for a deck</h1>
+            <div id="np-artist" class="artist">Load a track on a CDJ, or open the simulator.</div>
+          </div>
+
+          <div class="wave-wrap">
+            <canvas id="waveform" aria-label="Track waveform with cues and phrases"></canvas>
+            <div id="wave-empty" class="wave-empty">
+              <span class="wave-empty-icon">▮▮▮▮▮</span>
+              <span>Waveform + phrase analysis appears here once a track is playing.</span>
+            </div>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat"><label>BPM</label><b id="np-bpm">—</b></div>
+            <div class="stat"><label>TIME</label><b id="np-time">0:00</b><small id="np-duration">/ 0:00</small></div>
+            <div class="stat"><label>BEAT / BAR</label><b id="np-beat">—</b></div>
+            <div class="stat"><label>PHRASE</label><b id="np-phrase2">—</b></div>
+            <div class="stat energy-stat"><label>ENERGY</label><div class="energy-meter"><i id="energy-bar"></i></div></div>
+          </div>
+
+          <div class="cue-section">
+            <div class="section-label-row">
+              <span class="section-label">HOT CUES</span>
+              <span id="cue-help" class="hint-inline">Click a pad in simulator mode</span>
+            </div>
+            <div id="cue-pads" class="cue-pads"></div>
+          </div>
+
+          <div class="event-strip">
+            <div class="event-strip-label">SHOW EVENTS</div>
+            <div id="event-ticker" class="event-ticker">No events yet.</div>
+          </div>
+        </section>
+
+        <section class="panel waveform-legend">
+          <span><i class="legend-block intro"></i>Intro</span>
+          <span><i class="legend-block up"></i>Up / Chorus</span>
+          <span><i class="legend-block down"></i>Down / Bridge</span>
+          <span><i class="legend-block outro"></i>Outro</span>
+          <span class="legend-spacer"></span>
+          <span><i class="legend-cue"></i>Hot cue</span>
+          <span><i class="legend-playhead"></i>Playhead</span>
+        </section>
+      </section>
+
+      <aside class="right-col">
+        <section class="panel preview-panel">
+          <div class="panel-heading">
+            <h2>Light preview</h2>
+            <span id="preview-source" class="pill">demo layout</span>
+          </div>
+          <div class="preview-wrap">
+            <canvas id="preview" aria-label="Live Nanoleaf panel preview"></canvas>
+          </div>
+          <div class="preview-footer">
+            <span><i class="status-dot" id="nl-dot"></i><span id="preview-caption">No Nanoleaf connected — showing demo panels.</span></span>
+            <span id="preview-fps" class="mono">10 Hz target</span>
+          </div>
+        </section>
+
+        <section class="panel show-panel">
+          <div class="panel-heading">
+            <h2>Show</h2>
+            <button id="blackout-btn" class="mini-btn" title="Black out the lights">BLACKOUT</button>
+          </div>
+          <div class="theme-grid" id="theme-grid"></div>
+          <div class="control-row">
+            <label for="brightness">Brightness <output id="brightness-val">80%</output></label>
+            <input id="brightness" type="range" min="0" max="100" value="82">
+          </div>
+          <div class="control-row">
+            <label for="intensity">Energy / contrast <output id="intensity-val">70%</output></label>
+            <input id="intensity" type="range" min="0" max="100" value="70">
+          </div>
+          <div class="control-row">
+            <label for="motion">Motion speed <output id="motion-val">1.0×</output></label>
+            <input id="motion" type="range" min="20" max="200" value="100">
+          </div>
+          <div class="toggle-row">
+            <button id="punch-btn" class="toggle-btn" title="Accent downbeats and drops">PUNCH</button>
+            <span class="hint">Punch adds a short white accent on downbeats and cue/drop hits.</span>
+          </div>
+        </section>
+
+        <section class="panel govee-panel">
+          <div class="panel-heading">
+            <h2>Govee lights</h2>
+            <span class="pill">LAN</span>
+          </div>
+          <div id="govee-status" class="conn-status">No Govee lights configured.</div>
+          <div id="govee-devices" class="device-list"></div>
+          <div class="inline-field govee-add">
+            <input id="govee-ip" type="text" inputmode="decimal" placeholder="Govee IP" autocomplete="off">
+            <input id="govee-name" type="text" placeholder="name (tower, sticks…)" autocomplete="off">
+            <button id="govee-add" class="mini-btn">ADD</button>
+          </div>
+          <div class="conn-actions">
+            <button id="govee-scan" class="wide-btn small">FIND LAN LIGHTS</button>
+          </div>
+          <details class="advanced">
+            <summary>Cloud-assisted LAN find (briefly recolours lights)</summary>
+            <p>If the Govee lights are behind a second router, their IPs can be found by using your Govee account to give each LAN-enabled light a temporary unique colour. This briefly turns the lights on; pause the music first.</p>
+            <div class="inline-field">
+              <input id="govee-api-key" type="password" placeholder="Govee API key" autocomplete="off">
+              <button id="govee-key-save" class="mini-btn">SAVE</button>
+            </div>
+            <div class="conn-actions" style="margin-top:6px">
+              <button id="govee-map" class="wide-btn small">FIND VIA CLOUD</button>
+            </div>
+            <div id="govee-cloud-status" class="hint-inline"></div>
+          </details>
+          <p class="hint">For each Govee light, turn on <b>LAN Control</b> in the Govee Home app (device settings). Discovery only sees lights on this computer's local LAN segment; lights behind a second router can be entered by IP above or found with the cloud-assisted find. Govee effects are continuous colour animations, with fast strobes only for a backspin or loop.</p>
+        </section>
+
+        <section class="panel connection-panel">
+          <div class="panel-heading">
+            <h2>Connections</h2>
+            <span class="pill">LAN</span>
+          </div>
+
+          <div class="conn-block">
+            <div class="conn-title"><span class="conn-logo nanoleaf-logo">N</span> Nanoleaf</div>
+            <div id="nl-status" class="conn-status">Not configured.</div>
+            <div id="nl-controllers" class="controller-list"></div>
+            <div class="inline-field">
+              <input id="nl-ip" type="text" inputmode="decimal" placeholder="192.168.1.42" autocomplete="off">
+              <button id="nl-find" class="mini-btn">FIND</button>
+            </div>
+            <div id="nl-found" class="found-list"></div>
+            <div class="conn-actions">
+              <button id="nl-pair" class="wide-btn small">PAIR / ADD LIGHT</button>
+              <button id="nl-stream" class="wide-btn small">START STREAM</button>
+            </div>
+            <div class="conn-actions" style="margin-top:6px">
+              <button id="nl-refresh" class="wide-btn small">RESTREAM CONTROLLERS</button>
+            </div>
+            <details class="advanced">
+              <summary>Nanoleaf on a separate router / Wi-Fi?</summary>
+              <p>Discovery uses SSDP broadcast, which does not cross a router. If the lights sit behind a second router, either:
+              set that router to <b>Access Point / Bridge mode</b> (its Wi-Fi keeps working, but devices share the main LAN), or
+              forward <b>TCP 16021</b> and <b>UDP 60222</b> on the second router to the Nanoleaf's IP and enter the second router's
+              address here, or connect this computer to both networks and pick the CDJ network for Pro DJ Link above. Nanoleaf's own app
+              will show the light's IP/connected network.</p>
+            </details>
+            <details class="advanced">
+              <summary>Pairing instructions &amp; existing token</summary>
+              <p>Hold the Nanoleaf controller's power button for 5–7 seconds until the LEDs pulse, then press <b>PAIR NEW LIGHT</b>. The app stores the token locally.</p>
+              <div class="inline-field">
+                <input id="nl-token" type="password" placeholder="existing OpenAPI token" autocomplete="off">
+                <button id="nl-connect" class="mini-btn">USE TOKEN</button>
+              </div>
+            </details>
+            <div id="nl-error" class="error-text"></div>
+          </div>
+
+          <div class="conn-divider"></div>
+
+          <div class="conn-block">
+            <div class="conn-title"><span class="conn-logo prolink-logo">PL</span> Pro DJ Link</div>
+            <div id="prolink-status" class="conn-status">Starting…</div>
+            <div id="prolink-devices" class="device-list"></div>
+            <div class="conn-actions">
+              <button id="prolink-retry" class="wide-btn small">RECONNECT</button>
+            </div>
+            <details class="advanced">
+              <summary>Virtual CDJ settings</summary>
+              <p>The app joins the link as a virtual CDJ. Use ID 5 (or 6) so it doesn't collide with your players. Some CDJs must be on the same L2 network/switch.</p>
+              <label for="prolink-interface">Network interface for DJ Link</label>
+              <select id="prolink-interface"></select>
+              <p class="hint-inline">If this computer is connected to two networks (for example Wi-Fi to the DJ router and Ethernet to a Nanoleaf router), choose the interface the CDJs are on. Nanoleaf traffic follows the normal system route to the IP you enter.</p>
+              <label for="vcdj-id">Virtual CDJ number</label>
+              <select id="vcdj-id">
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="4">4</option>
+                <option value="3">3</option>
+              </select>
+            </details>
+            <div id="prolink-error" class="error-text"></div>
+          </div>
+        </section>
+
+        <section class="panel about-panel">
+          <div class="micro">PROLINK LIGHTS <span>v0.1</span></div>
+          <div class="micro dim">No audio input. Rekordbox beat grid + phrases + cue timings.</div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="library-dialog" class="dialog">
+    <div class="dialog-head">
+      <div>
+        <div class="eyebrow">USB LIBRARY</div>
+        <h2>Choose a track to simulate</h2>
+      </div>
+      <button id="library-close" class="modal-close" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-toolbar">
+      <input id="library-search" type="search" placeholder="Search title or artist…" autocomplete="off">
+      <button id="library-rescan" class="mini-btn" title="Rescan mounted USB volumes">RESCAN USB</button>
+      <span id="library-meta" class="pill">—</span>
+    </div>
+    <div id="library-error" class="error-text"></div>
+    <div id="library-list" class="library-list"></div>
+    <div class="dialog-foot">
+      <span class="hint">Analysis comes from the USB stick's rekordbox export. Beat grids, phrases and cues are read directly — no audio is captured.</span>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toasts"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

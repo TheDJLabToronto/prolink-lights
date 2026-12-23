@@ -1,0 +1,11 @@
+{
+    "label": "Prolink Lights",
+    "icon": "icon.png",
+    "launch": "launch.sh",
+    "description": "Standalone rekordbox/DJ link lighting show for Brick Pro",
+    "hideInSimpleMode": false,
+    "devices": [
+        "TRIMUI_BRICK_PRO", "TRIMUI_BRICK", "TRIMUI_A133P", "TRIMUI_SMART_PRO_S",
+        "MIYOO_FLIP", "GKD_PIXEL2", "ANBERNIC_RGXX", "DARKMOSS", "AISLPC", "OAKMOSS_A133P"
+    ]
+}
