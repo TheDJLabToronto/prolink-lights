@@ -32,7 +32,7 @@ npm ci
 ```
 
 - **macOS:** build the app with `bash scripts/build-app.sh`, then open
-  `dist/Prolink Lights.app`. Prebuilt Mac releases may be available on the
+  `dist/Prolink Lights.app`. A prebuilt macOS arm64 app is available on the
   [GitHub Releases page](https://github.com/TheDJLabToronto/prolink-lights/releases).
 - **Raspberry Pi:** install over SSH with
   `PI_HOST=pi PI_USER=YOUR_PI_USER PI_START=0 bash scripts/install-pi.sh`.
