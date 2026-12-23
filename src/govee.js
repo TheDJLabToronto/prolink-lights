@@ -3,11 +3,11 @@
 // Govee LAN lighting companion.
 //
 // The Nanoleaf wall is the spatial, analysis-driven show.  Govee lights sit
-// alongside it as colour-wash fixtures: each one gets its own continuous
-// animation shape (pulse, chase, wave, sweep, spark, drift) rather than being
-// reduced to a binary beat flash.  They share the current mixed palette, so
-// fader changes, EQ colour bands, filter movement and the two-deck blend are
-// reflected here too.
+// alongside it: single-zone fixtures get their own continuous animation
+// shapes, while H610A tubes run the hard-edged professional tube FX bank
+// from goveeTubeFx.js across all 12 LAN zones.  They share the current mixed
+// palette, so fader changes, EQ colour bands, filter movement and the
+// two-deck blend are reflected here too.
 //
 // Control uses Govee's local LAN API (UDP 4003).  No cloud key is required.
 // A device must have "LAN Control" enabled once in the Govee Home app.  The
@@ -22,8 +22,11 @@ const {
 } = require('./util');
 const {
   ZONE_UPDATE_MS, segmentCountForDefinition, zoneModeForDefinition,
-  zoneColors, manualZoneColors, segmentFramesForColors, ptRealData, resolveZonePattern,
+  manualZoneColors, segmentFramesForColors, ptRealData,
 } = require('./goveeZones');
+const {
+  TUBE_FX_BY_EFFECT, TUBE_FX_BY_LOOK, normalizeTubeFx, chooseTubeFx, tubeFxColors,
+} = require('./goveeTubeFx');
 
 const SCAN_PORT = 4001;
 const REPLY_PORT = 4002;
@@ -33,8 +36,7 @@ const SCAN_MESSAGE = JSON.stringify({ msg: { cmd: 'scan', data: { account_topic:
 const MIN_UPDATE_MS = 90;
 
 // Same fixed performance colours used by the Nanoleaf wall.  They are used
-// only for a backspin (the speed of the strobe is the point); normal Govee
-// effects are smooth colour interpolation.
+// only for a backspin (the speed of the strobe is the point).
 const SPIN_COLORS = [
   '#ffffff', '#00f5ff', '#ff2bd6', '#ffe600', '#00ff88', '#ff7a00', '#8b5cf6', '#ff3b30',
 ].map(hexToRgb);
@@ -282,6 +284,7 @@ class GoveeService extends EventEmitter {
         effect: def.effect || effectForDevice(def.name, order),
         segments,
         zoneMode: zoneModeForDefinition(def, segments),
+        tubeFx: normalizeTubeFx(def.tubeFx),
         zonePattern: null,
         zonePending: null,
         zonePendingAt: 0,
@@ -301,6 +304,7 @@ class GoveeService extends EventEmitter {
       if (def.sku) device.sku = String(def.sku);
       if (def.model) device.model = String(def.model);
       if (def.effect) device.effect = String(def.effect);
+      if (def.tubeFx !== undefined) device.tubeFx = normalizeTubeFx(def.tubeFx);
       if (options.source) device.source = options.source;
       if (def.segments !== undefined) {
         const segments = segmentCountForDefinition({ ...def, sku: def.sku || device.sku, model: def.model || device.model });
@@ -323,6 +327,15 @@ class GoveeService extends EventEmitter {
     return removed;
   }
 
+  setTubeFx(ip, value) {
+    const device = this.devices.get(String(ip));
+    if (!device) return null;
+    device.tubeFx = normalizeTubeFx(value);
+    device.zonePattern = null;
+    this.emit('change');
+    return device;
+  }
+
   list() {
     const out = [];
     let index = 0;
@@ -331,6 +344,7 @@ class GoveeService extends EventEmitter {
         ip: device.ip, name: device.name, sku: device.sku, model: device.model,
         source: device.source, effect: device.effect, on: device.on,
         segments: device.segments || 0, zoneMode: device.zoneMode || 'off',
+        tubeFx: normalizeTubeFx(device.tubeFx),
         zonePattern: device.zonePattern || null,
         lastColor: device.lastColor.slice(), lastSentAt: device.lastSentAt,
         lastError: device.lastError, index,
@@ -759,6 +773,7 @@ class GoveeService extends EventEmitter {
       amplitudeOnset: clamp(Number(active?.amplitudeOnset ?? 0), 0, 1),
       onset: active?.onset || { low: 0, mid: 0, high: 0 },
       fillProgress: clamp(Number(active?.fillProgress ?? 0), 0, 1),
+      phraseIndex: Number(active?.phraseIndex ?? 0),
       phrasePulse, dropPulse, motion,
       look: active?.look || active?.baseLook || null,
     };
@@ -800,23 +815,29 @@ class GoveeService extends EventEmitter {
             index, seed,
           });
         } else {
-          const requested = device.zoneMode === 'auto'
-            ? (active?.look || active?.baseLook || device.effect)
-            : device.effect;
-          pattern = resolveZonePattern(requested);
-          const looks = device.zoneMode === 'auto'
-            && Array.isArray(active?.looks)
-            && active.looks.length > 1
-            ? active.looks.map((name) => resolveZonePattern(name))
-            : null;
-          if (looks) {
-            const layers = looks.map((name) => zoneColors(name, { ...ctx, segments: device.segments }));
-            colors = layers[0].map((c, i) => c.map((v, k) => Math.round(
-              layers.reduce((sum, layer) => sum + (layer[i]?.[k] || 0), 0) / layers.length,
-            )));
+          const selector = normalizeTubeFx(device.tubeFx);
+          if (selector === 'auto') {
+            pattern = device.zoneMode === 'fixed'
+              ? (TUBE_FX_BY_EFFECT[device.effect] || 'rainbow')
+              : chooseTubeFx({
+                section: context.section,
+                beatIndex,
+                phraseIndex: context.phraseIndex,
+                t,
+                deviceIndex: index,
+              });
+          } else if (selector === 'look') {
+            pattern = TUBE_FX_BY_LOOK[active?.look || active?.baseLook] || chooseTubeFx({
+              section: context.section,
+              beatIndex,
+              phraseIndex: context.phraseIndex,
+              t,
+              deviceIndex: index,
+            });
           } else {
-            colors = zoneColors(pattern, { ...ctx, segments: device.segments });
+            pattern = selector;
           }
+          colors = tubeFxColors(pattern, { ...ctx, segments: device.segments });
         }
         const outputColors = colors.map((c) => c.map((v) => Math.round(clamp(v * outputMaster, 0, 255))));
         if (!device.on) this._wakeDevice(device, averageColors(outputColors));

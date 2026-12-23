@@ -107,7 +107,10 @@ function sectionGain(section, progress, fill) {
   }
 }
 
-// The 18 show look families.  On a 12-zone linear fixture they are expressed
+// Legacy 18 show-look zone families.  The live Govee service now renders the
+// professional tube FX bank in goveeTubeFx.js; these smooth families remain
+// for the segment-codec tests and as a reference implementation.  On a 12-zone
+// linear fixture they are expressed
 // as travelling bands, rings, equaliser bars and beat-locked pulses instead
 // of the Nanoleaf wall's 2D geometry.
 const PATTERNS = {
@@ -331,11 +334,12 @@ function manualZoneColors(options = {}) {
   for (let i = 0; i < segments; i += 1) {
     const z = (i + 0.5) / segments;
     const pos = mod(phase + z * 0.9 + x * 0.25 - y * 0.15 + index * 0.11 + seed / (Math.PI * 2), 1);
-    const base = paletteAt(palette, pos);
+    // Hard palette pick: the manual transport jumps between palette bands
+    // instead of crossfading between every adjacent colour.
+    const base = pcol({ palette }, Math.floor(pos * palette.length));
     const ripple = wave(pos * 1.7 + z * 1.3 + index * 0.33 + phase * 0.2);
     const level = clamp(0.43 + 0.34 * speed + 0.18 * energy + 0.17 * ripple, 0.16, 1);
-    colors.push(mixRgb(base, pcol({ palette }, index + 1), 0.16 * ripple)
-      .map((v) => Math.round(clamp(v * level, 0, 255))));
+    colors.push(base.map((v) => Math.round(clamp(v * level, 0, 255))));
   }
   return colors;
 }

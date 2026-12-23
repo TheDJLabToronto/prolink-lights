@@ -414,13 +414,15 @@ function renderGovee() {
   const goveeRoot = $('#govee-devices');
   if (goveeRoot) {
     const devices = govee?.devices || [];
-    const signature = devices.map((d) => `${d.ip}:${d.on ? 1 : 0}:${d.effect}:${d.zoneMode}:${d.segments}:${d.name}`).join('|');
+    const signature = devices.map((d) => `${d.ip}:${d.on ? 1 : 0}:${d.effect}:${d.zoneMode}:${d.tubeFx}:${d.zonePattern}:${d.segments}:${d.name}`).join('|');
     if (signature !== goveeDeviceSig) {
       goveeDeviceSig = signature;
       goveeRoot.innerHTML = devices.map((d) => {
         const zones = Number(d.segments) || 0;
-        const mode = zones
-          ? `${d.zoneMode === 'auto' ? 'AUTO' : (d.effect || '').toUpperCase()} · ${zones} zones`
+        const liveFx = (d.zonePattern || '').toUpperCase();
+        const fxMode = d.zoneMode === 'fixed' ? 'FIXED' : d.tubeFx === 'auto' ? 'AUTO' : d.tubeFx === 'look' ? 'LOOK' : (d.tubeFx || '').toUpperCase();
+        const mode = zones && d.zoneMode !== 'off'
+          ? `${fxMode} · ${zones} zones${liveFx ? ` · ${liveFx}` : ''}`
           : (d.effect || '');
         return `
         <div class="govee-device">

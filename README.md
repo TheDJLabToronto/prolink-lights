@@ -185,14 +185,18 @@ and Govee; blackout still overrides it.
   discovered Govee fixtures alongside the Nanoleaf. Single-zone fixtures get
   continuous pulse/chase/wave/sweep/spark/drift/shimmer/ambient animations
   from the same palette, energy and spectrum. **H610A Glide Lively fixtures
-  use all 12 addressable LAN zones**: their patterns follow the current show
-  look family, both playing decks, waveform amplitude, low/mid/high bands and
-  onsets, plus beat, phrase progress/fill and drops. `zoneMode` defaults to
-  `auto`; `fixed` uses the fixture's own effect role and `off` uses the
-  documented single-colour API. Backspin, loop and L2 strobes override the
-  wash for performance moments. The dashboard can optionally use an existing
-  Govee cloud API key to locate LAN IPs for lights behind a second router; the
-  live show itself stays local.
+  use all 12 addressable LAN zones** and a hard-edged tube-effect bank of 27
+  programmes modelled on the Astera Titan Tube and Nanlite PavoTube II, from
+  practical Storm/Police/Paparazzi/Firework/Fire effects to running, flag,
+  spiral, chaser, marching and driver patterns. `tubeFx: "auto"` walks a
+  section-specific bank every bar, offsets the two fixtures so they play
+  complementary effects, and follows waveform amplitude, low/mid/high bands,
+  onsets, beat, phrase progress/fill and drops. `tubeFx` can instead be
+  `look` or a named FX; `zoneMode` remains `auto`/`fixed`/`off`. Effects use
+  hard palette hits rather than slow crossfades. Backspin, loop and L2
+  strobes override the wash for performance moments. The dashboard can
+  optionally use an existing Govee cloud API key to locate LAN IPs for lights
+  behind a second router; the live show itself stays local.
 - **Dashboard** — live waveform with phrase regions + cue markers, deck cards,
   cue pads, shape-accurate Nanoleaf panel preview with one cluster per
   controller, selected look name, theme/energy/brightness controls, controller
@@ -454,7 +458,8 @@ src/anlz.js                ANLZ parser: PQTZ/PQT2 beat grid, PCO2/PCOB cues,
 src/library.js             OneLibrary database + local USB analysis loader
 src/prolink.js             virtual CDJ, status/position intake, metadata + raw EXT
 src/govee.js               Govee LAN output, discovery and continuous effect shapes
-src/goveeZones.js          H610A zone patterns and undocumented ptReal segment codec
+src/goveeZones.js          H610A segment codec and legacy smooth zone renderer
+src/goveeTubeFx.js         Professional tube FX bank for H610A zones
 src/showEngine.js          decks, cue/spin/drop detection, themes, light frames
 src/layout.js              normalised Nanoleaf / demo panel geometry
 src/nanoleaf.js            discovery, pairing, HTTP API, extControl UDP frames
@@ -506,7 +511,7 @@ tests/                     parser, show engine, spin/cue/drop, frame encoding
   present; a cloud-assisted scan found `sticks` as the only LAN-addressable
   fixture among ten Govee cloud lights. The other nine need LAN Control enabled
   (or must be routed to the Mac) before they can join at show speed.
-- `npm test` (67 tests, with two hardware-fixture skips) covers the ANLZ/PWV7 parser, 50 Hz spectrumHd, waveform-detail transport, dual-deck blending, L2 strobes, onsets, vertical looks, manual VJ flow, backspin/loop strobes, Govee H610A zone patterns and segment-frame encoding, NL22 v1 + v2 frame encoding, phrase
+- `npm test` (73 tests, with two hardware-fixture skips) covers the ANLZ/PWV7 parser, 50 Hz spectrumHd, waveform-detail transport, dual-deck blending, L2 strobes, onsets, vertical looks, manual VJ flow, backspin/loop strobes, Govee H610A tube FX and segment-frame encoding, NL22 v1 + v2 frame encoding, phrase
   and mid-section pattern rotation, fill/build-up escalation, multiple section
   palettes, cue/drop/loop/spin state, beat fallback, multi-controller layout and
   frame splitting, and the protocol-correct 8-byte extControl frame.
@@ -542,17 +547,51 @@ directly in `src/goveeZones.js`; it does not need a cloud call, MQTT broker or
 Docker sidecar. Govee2MQTT's segment path uses Govee's cloud API, which is not
 fast enough for a live show, so it is not used here.
 
-A configured H610A is inferred as 12 zones and `zoneMode: "auto"`. Add
-`"segments": 12, "zoneMode": "fixed"` or `"zoneMode": "off"` to a device entry
-in `govee.devices` to change that. `auto` renders the same 18 show look
-families as the Nanoleaf wall (ripple, helix, prism, bloom, groove, storm,
-scan, rise, rain, wave, shutter, spiral, orbit, tunnel, bars, starburst,
-diagonal, zigzag), with both decks blended when two are playing. `fixed` uses
-the old effect-role names through zone equivalents (`pulse`→ripple,
-`chase`→orbit, `spark`→storm, and so on); `off` keeps the documented
-whole-light behaviour. Segment frames are sent at 150 ms (about 6.7 Hz) and
-always contain the latest show frame; the documented whole-light commands
-remain at the normal ~10 Hz.
+A configured H610A is inferred as 12 zones and `zoneMode: "auto"`, with the
+new `tubeFx: "auto"` selector. Add `"tubeFx": "<name>"`, `"tubeFx": "look"`,
+`"segments": 12`, `"zoneMode": "fixed"` or `"zoneMode": "off"` to a device
+entry in `govee.devices` to change that. The `auto` selector walks the
+section's FX bank (Intro/Verse/Up/Chorus/Down/Bridge/Outro/Track) as bars
+advance, and the second fixture is offset in the bank so the two walls play
+complementary effects. A track therefore exposes the whole 27-effect library
+instead of one slow sweep. `look` maps the current Nanoleaf look to a tube FX;
+`fixed` maps the legacy effect-role names (`pulse`→PULSE, `chase`→CHASE,
+`spark`→PAPARAZZI, and so on); `off` keeps the documented whole-light
+behaviour. Segment frames are sent at 150 ms (about 6.7 Hz) and always contain
+the latest show frame; the documented whole-light commands remain at the
+normal ~10 Hz.
+
+The tube bank is in `src/goveeTubeFx.js`:
+
+`pulse`, `chase`, `double-run`, `flag-run`, `chaser`, `moving-chaser`,
+`strobe-chaser`, `spiral`, `wipe`, `fire`, `rainbow`, `lightning`, `police`,
+`paparazzi`, `firework`, `explosion`, `welding`, `tv`, `bad-bulb`, `disco`,
+`candle`, `marching`, `driving`, `rain`, `multi-color`, `static`, `gradient`.
+
+The names and pattern behaviour are modelled on the standalone effect lists of
+the [Astera FP1 Titan Tube manual](https://astera-led.com/wp-content/uploads/FP1_TitanTube_Technical_Reference_Manual_V1.pdf)
+(16 pixel Flow-Sets; one/two/three/four-colour static and fade, simple/double/
+flag running, spiral, rainbow, fire, static and moving chasers, moving strobe
+and 0% softness hard colour changes) and the
+[Nanlite PavoTube II 60XR](https://nanliteus.com/products/pavotube-ii-60xr-8-rgbww-led-pixel-tube-with-built-in-crmx-4-light-kit)
+list (Storm, Police Car, TV, Paparazzi, Candle/Fire, Disco, Bad Bulb, Firework,
+Explosion, Welding; pixel effects Hue Loop, CCT Loop, INT Loop, Multi-color,
+Gradient, Scrolling, Marching, Flame, Rainbow and Driving). Prolink’s versions
+are audio-driven: low/mid/high bands and their onsets set the equaliser split,
+storm/paparazzi/flame activity and colour hits; amplitude widens running heads
+and adds sparks; beat phases gate chasers and strobes; phrase section and bar
+pick the FX bank; drops produce a hard all-white hit.
+
+Hard-edged effects use discrete palette colours (or a fixed pro colour) rather
+than interpolated palette blends. `pulse`, `fire`, `lightning` and a few others
+still have stepped intensity levels because that is what their pro counterpart
+does. Effects such as `rainbow`, `police`, `welding`, `candle` and the red/blue
+elements intentionally use their own colour family rather than the Nanoleaf
+palette.
+
+To pick an effect at runtime, POST `{"ip":"192.168.100.160","tubeFx":"police"}` to
+`/api/govee/fx` (accepts a named FX, `look`, or `auto`). The Brick UI shows the
+current FX name on each Govee row with `AUTO`/`FIXED` beneath it.
 
 
 Each configured light has its own effect role. The names are used as hints:

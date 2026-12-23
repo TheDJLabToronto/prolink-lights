@@ -8,6 +8,7 @@ const {
   resolveZonePattern, zoneColors, manualZoneColors,
   segmentFramesForColors, ptRealData,
 } = require('../src/goveeZones');
+const { chooseTubeFx } = require('../src/goveeTubeFx');
 
 const PALETTE = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
 
@@ -107,7 +108,7 @@ test('segment frames group colours into the LAN ptReal masks', () => {
   assert.deepEqual(Buffer.from(packet.command[0], 'base64'), allRed[0]);
 });
 
-test('Govee service queues zone frames for a 150 ms sender instead of whole-colour writes', () => {
+test('Govee service queues tube FX zone frames for a 150 ms sender instead of whole-colour writes', () => {
   const { GoveeService } = require('../src/govee');
   const svc = new GoveeService({
     devices: [{ ip: '192.168.100.160', sku: 'H610A', name: 'sticks' }],
@@ -139,9 +140,17 @@ test('Govee service queues zone frames for a 150 ms sender instead of whole-colo
   const device = svc.devices.get('192.168.100.160');
   assert.equal(device.segments, 12);
   assert.equal(device.zoneMode, 'auto');
-  assert.equal(device.zonePattern, 'bars');
+  assert.equal(device.tubeFx, 'auto');
+  const expectedFx = chooseTubeFx({
+    section: frame.active.phrase,
+    beatIndex: frame.active.beat,
+    phraseIndex: frame.active.phraseIndex,
+    t: 100,
+    deviceIndex: 0,
+  });
+  assert.equal(device.zonePattern, expectedFx);
   assert.equal(svc.output.mode, 'zones');
-  assert.equal(svc.output.effect, 'bars');
+  assert.equal(svc.output.effect, expectedFx);
   assert.equal(device.zonePending.length, 12);
   assert.equal(colours.length, 1, 'wake still uses the documented whole-light command');
   assert.equal(sent.length, 0, 'zone frames are sent on the 150 ms sender');
@@ -182,7 +191,7 @@ test('fixed zone mode uses the fixture effect and strobe cancels queued zones', 
   };
   svc.applyFrame(frame, 10_000, {});
   const device = svc.devices.get('192.168.100.199');
-  assert.equal(device.zonePattern, 'orbit');
+  assert.equal(device.zonePattern, 'chase');
   assert.ok(device.zonePending);
 
   const strobe = { ...frame, strobe: true };

@@ -54,6 +54,17 @@ PHRASE_COLORS = {
     'Track': (255, 255, 255, 8),
 }
 
+GOVEE_FX_LABELS = {
+    'pulse': 'PULSE', 'chase': 'CHASE', 'double-run': 'DBL RUN', 'flag-run': 'FLAG',
+    'chaser': 'CHASER', 'moving-chaser': 'M-CHASE', 'strobe-chaser': 'STROBE',
+    'spiral': 'SPIRAL', 'wipe': 'WIPE', 'fire': 'FIRE', 'rainbow': 'RAINBOW',
+    'lightning': 'LIGHTNG', 'police': 'POLICE', 'paparazzi': 'PAPARAZ',
+    'firework': 'FIREWRK', 'explosion': 'BOOM', 'welding': 'WELD', 'tv': 'TV',
+    'bad-bulb': 'BADBULB', 'disco': 'DISCO', 'candle': 'CANDLE', 'marching': 'MARCH',
+    'driving': 'DRIVE', 'rain': 'RAIN', 'multi-color': 'MULTI', 'static': 'STATIC',
+    'gradient': 'GRAD', 'manual': 'MANUAL',
+}
+
 PLAY_STATE_LABEL = {
     0: 'EMPTY', 2: 'LOADING', 3: 'PLAYING', 4: 'LOOPING', 5: 'PAUSED', 6: 'CUED',
     7: 'CUE PLAY', 8: 'PLATTER HELD', 9: 'SEARCH', 14: 'SPUN DOWN', 17: 'ENDED',
@@ -1769,17 +1780,19 @@ class UI:
         ry = y + 78
         for d in devices[:5]:
             zones = int(d.get('segments') or 0)
+            zone_mode = str(d.get('zoneMode') or 'off')
+            fx = str(d.get('zonePattern') or '')
             label = str(d.get('effect') or '').upper()
-            if zones and d.get('zoneMode') == 'auto':
-                label = 'AUTO %dZ' % zones
-            elif zones:
-                label = ('%s %dZ' % (label, zones)).strip()
+            if zones and zone_mode != 'off':
+                label = GOVEE_FX_LABELS.get(fx, fx.replace('-', ' ').upper()[:10] if fx else 'AUTO')
             self._dot(x + 18, ry + 10, GREEN if d.get('on') else AMBER, 4)
             self._text(str(d.get('name') or d.get('ip') or ''), x + 30, ry, 'medium', 13, TEXT, maxw=160)
             self._text(label, x + w - 14, ry, 'medium', 10, CYAN, align='right')
             meta = str(d.get('ip') or '')
             if zones:
                 meta += '  ·  %d zones' % zones
+                if zone_mode != 'off':
+                    meta += '  ·  ' + ('AUTO' if zone_mode == 'auto' else 'FIXED')
             self._text(meta, x + 30, ry + 20, 'regular', 11, DIM, maxw=w - 44)
             if d.get('lastError'):
                 self._text(str(d['lastError'])[:36], x + 30, ry + 36, 'regular', 10, DANGER, maxw=w - 44)

@@ -92,6 +92,7 @@ function saveGoveeConfig() {
         effect: device.effect,
         segments: device.segments,
         zoneMode: device.zoneMode,
+        tubeFx: device.tubeFx,
         source: device.source,
       })),
     };
@@ -511,6 +512,7 @@ async function handleApi(req, res, url) {
       sku: body.sku || body.model || undefined,
       model: body.model || body.sku || undefined,
       effect: body.effect || undefined,
+      tubeFx: body.tubeFx || body.fx || undefined,
       source: 'manual',
     }, { source: 'manual' });
     if (!device) return json(res, 400, { ok: false, error: 'Use a private IPv4 address for the Govee light' });
@@ -527,6 +529,16 @@ async function handleApi(req, res, url) {
     return json(res, 200, { ok: true, govee: govee.info() });
   }
 
+  if (req.method === 'POST' && route === '/api/govee/fx') {
+    const body = await readJson(req).catch(() => ({}));
+    if (!body.ip) return json(res, 400, { ok: false, error: 'Govee IP is required' });
+    const device = govee.setTubeFx(body.ip, body.tubeFx ?? body.fx);
+    if (!device) return json(res, 404, { ok: false, error: 'Govee light not found' });
+    saveGoveeConfig();
+    log('info', `Govee ${device.name}: tube FX set to ${device.tubeFx}.`);
+    broadcastState();
+    return json(res, 200, { ok: true, govee: govee.info(), device: govee.list().find((d) => d.ip === device.ip) });
+  }
   if (req.method === 'POST' && route === '/api/govee/config') {
     const body = await readJson(req).catch(() => ({}));
     if (body.apiKey !== undefined) {

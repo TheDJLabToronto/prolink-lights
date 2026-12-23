@@ -102,11 +102,15 @@ persists any that answer. Enable **LAN Control** on each Govee light in the
 Govee Home app (device settings → LAN Control); it will be adopted without an
 IP entry or restart. The app scans again every 20 seconds.
 
-H610A Glide Lively fixtures automatically use their 12 addressable zones; the
-patterns follow the current show look, both playing decks, waveform
-amplitude, low/mid/high bands, phrase progress and drops. The SYSTEM page shows
-`AUTO 12Z` when zones are active. Fixed and off modes can be selected per
-device in the config (`zoneMode`).
+H610A Glide Lively fixtures automatically use their 12 addressable zones and
+the hard-edged 27-effect tube bank (Astera/Nanlite-style running, flag, spiral,
+chaser, storm, police, paparazzi, firework, welding, TV, disco and more). In
+`auto` the two fixtures walk section-specific FX banks every bar and play
+complementary effects while following waveform amplitude, bands/onsets, beat,
+phrase progress and drops. The SYSTEM page shows each fixture's current FX
+name with `AUTO` or `FIXED` beneath it. `tubeFx` (`auto`, `look` or a named
+effect) and `zoneMode` (`auto`, `fixed`, `off`) can be selected per device in
+the config.
 
 When the show is idle, the companion also discovers Nanoleaf controllers via
 SSDP. Hold a new controller's power button for 5–7 seconds to put it in pairing
